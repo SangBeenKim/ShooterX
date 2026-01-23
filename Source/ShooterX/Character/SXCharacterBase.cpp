@@ -2,7 +2,17 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Animation/SXAnimInstance.h"
+#include "ShooterX.h"
 #include "Kismet/KismetSystemLibrary.h"
+
+int32 ASXCharacterBase::ShowAttackMeleeDebug = 0;
+
+FAutoConsoleVariableRef CVarShowAttackMeleeDebug(
+	TEXT("SX.ShowAttackMeleeDebug"),
+	ASXCharacterBase::ShowAttackMeleeDebug,
+	TEXT(""),
+	ECVF_Cheat
+);
 
 ASXCharacterBase::ASXCharacterBase()
 {
@@ -16,6 +26,7 @@ ASXCharacterBase::ASXCharacterBase()
 	FVector PivotPosition(0.f, 0.f, -CharacterHalfHeight);
 	FRotator PivotRotation(0.f, -90.f, 0.f);
 	GetMesh()->SetRelativeLocationAndRotation(PivotPosition, PivotRotation);
+	GetMesh()->SetCollisionProfileName(TEXT("SXCharacterMesh"));
 
 	GetCharacterMovement()->MaxWalkSpeed = 350.f;
 	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
@@ -33,7 +44,57 @@ void ASXCharacterBase::BeginPlay()
 
 void ASXCharacterBase::HandleOnCheckHit()
 {
-	UKismetSystemLibrary::PrintString(this, TEXT("HandleOnCheckHit()"));
+	TArray<FHitResult> HitResults;
+	FCollisionQueryParams Params(NAME_None, false, this);
+
+	bool bResult = GetWorld()->SweepMultiByChannel(
+		HitResults,
+		GetActorLocation(),
+		GetActorLocation() + AttackMeleeRange * GetActorForwardVector(),
+		FQuat::Identity,
+		ECC_ATTACK,
+		FCollisionShape::MakeSphere(AttackMeleeRadius),
+		Params
+	);
+
+	if (true == bResult)
+	{
+		if (HitResults.IsEmpty() == false)
+		{
+			for (FHitResult HitResult : HitResults)
+			{
+				if (IsValid(HitResult.GetActor()) == true)
+				{
+					if (1 == ShowAttackMeleeDebug)
+					{
+						UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("Hit Actor Name: %s"), *HitResult.GetActor()->GetName()));
+					}
+				}
+			}
+		}
+	}
+
+	if (1 == ShowAttackMeleeDebug)
+	{
+		FVector TraceVector = AttackMeleeRange * GetActorForwardVector();
+		FVector Center = GetActorLocation() + TraceVector + GetActorUpVector() * 40.f;
+		float HalfHeight = AttackMeleeRange * 0.5f + AttackMeleeRadius;
+		FQuat CapsuleRot = FRotationMatrix::MakeFromZ(TraceVector).ToQuat();
+		FColor DrawColor = true == bResult ? FColor::Green : FColor::Red;
+		float DebugLifeTime = 5.f;
+
+		DrawDebugCapsule(
+			GetWorld(),
+			Center,
+			HalfHeight,
+			AttackMeleeRadius,
+			CapsuleRot,
+			DrawColor,
+			false,
+			DebugLifeTime
+		);
+	}
+
 }
 
 void ASXCharacterBase::HandleOnCheckInputAttack()

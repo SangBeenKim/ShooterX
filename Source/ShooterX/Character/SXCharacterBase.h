@@ -31,6 +31,7 @@ public:
 	virtual void BeginAttack();
 	UFUNCTION()
 	virtual void EndAttack(UAnimMontage* InMontage, bool bInterruped);
+	static int32 ShowAttackMeleeDebug;
 
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -41,6 +42,10 @@ protected:
 	bool bIsNowAttacking = false;
 	bool bIsAttackKeyPressed = false;
 	FOnMontageEnded OnMeleeAttackMontageEndedDelegate;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float AttackMeleeRange = 50.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float AttackMeleeRadius = 20.f;
 
 #pragma endregion
 
