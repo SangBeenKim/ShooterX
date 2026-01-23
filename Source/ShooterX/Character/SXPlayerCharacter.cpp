@@ -8,14 +8,30 @@
 
 ASXPlayerCharacter::ASXPlayerCharacter()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
+	
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = true;
+	bUseControllerRotationRoll = false;
+
+	GetCharacterMovement()->RotationRate = FRotator(0.f, 500.f, 0.f);
+	GetCharacterMovement()->bOrientRotationToMovement = true;
+	GetCharacterMovement()->bUseControllerDesiredRotation = false;
+	GetCharacterMovement()->MaxWalkSpeed = 600.f;
 
 	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArmComponent"));
 	SpringArmComponent->SetupAttachment(RootComponent);
 	SpringArmComponent->TargetArmLength = 400.f;
+	SpringArmComponent->bUsePawnControlRotation = true;
+	SpringArmComponent->bInheritPitch = true;
+	SpringArmComponent->bInheritYaw = true;
+	SpringArmComponent->bInheritRoll = false;
+	SpringArmComponent->bDoCollisionTest = true;
+	SpringArmComponent->SetRelativeLocation(FVector(0.f, 25.f, 25.f));
 
 	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent);
+	CameraComponent->bUsePawnControlRotation = false;
 
 }
 
@@ -35,47 +51,6 @@ void ASXPlayerCharacter::BeginPlay()
 
 }
 
-void ASXPlayerCharacter::PossessedBy(AController* NewController)
-{
-	Super::PossessedBy(NewController);
-
-	SetViewMode(EViewMode::BackView);
-	//SetViewMode(EViewMode::QuarterView);
-	DestArmLength = 400.f;
-	DestArmRotation = FRotator::ZeroRotator;
-}
-
-void ASXPlayerCharacter::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-
-	switch (CurrentViewMode)
-	{
-	case EViewMode::BackView:
-		break;
-	case EViewMode::QuarterView: {
-		if (KINDA_SMALL_NUMBER < DirectionToMove.SizeSquared())
-		{
-			GetController()->SetControlRotation(FRotationMatrix::MakeFromX(DirectionToMove).Rotator());
-			AddMovementInput(DirectionToMove);
-			DirectionToMove = FVector::ZeroVector;
-		}
-		break;
-	}
-	case EViewMode::None:
-	case EViewMode::End:
-	default:
-		break;
-	}
-
-	if (KINDA_SMALL_NUMBER < abs(DestArmLength - SpringArmComponent->TargetArmLength))
-	{
-		SpringArmComponent->TargetArmLength = FMath::FInterpTo(SpringArmComponent->TargetArmLength, DestArmLength, DeltaSeconds, ArmLengthChangeSpeed);
-		SpringArmComponent->SetRelativeRotation(FMath::RInterpTo(SpringArmComponent->GetRelativeRotation(), DestArmRotation, DeltaSeconds, ArmRotationChangeSpeed));
-	}
-
-}
-
 void ASXPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
@@ -85,7 +60,6 @@ void ASXPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	{
 		EnhancedInputComponent->BindAction(PlayerCharacterInputConfig->Move, ETriggerEvent::Triggered, this, &ThisClass::InputMove);
 		EnhancedInputComponent->BindAction(PlayerCharacterInputConfig->Look, ETriggerEvent::Triggered, this, &ThisClass::InputLook);
-		EnhancedInputComponent->BindAction(PlayerCharacterInputConfig->ChangeView, ETriggerEvent::Started, this, &ThisClass::InputChangeView);
 	}
 
 }
@@ -93,34 +67,15 @@ void ASXPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 void ASXPlayerCharacter::InputMove(const FInputActionValue& InValue)
 {
 	FVector2D MovementVector = InValue.Get<FVector2D>();
-	
-	switch (CurrentViewMode)
-	{
-	case EViewMode::BackView: {
-		const FRotator ControlRotation = GetController()->GetControlRotation();
-		const FRotator ControlRotationYaw(0.f, ControlRotation.Yaw, 0.f);
 
-		const FVector ForwardVector = FRotationMatrix(ControlRotationYaw).GetUnitAxis(EAxis::X);
-		const FVector RightVector = FRotationMatrix(ControlRotationYaw).GetUnitAxis(EAxis::Y);
+	const FRotator ControlRotation = GetController()->GetControlRotation();
+	const FRotator ControlRotationYaw(0.f, ControlRotation.Yaw, 0.f);
 
-		AddMovementInput(ForwardVector, MovementVector.X);
-		AddMovementInput(RightVector, MovementVector.Y);
+	const FVector ForwardVector = FRotationMatrix(ControlRotationYaw).GetUnitAxis(EAxis::X);
+	const FVector RightVector = FRotationMatrix(ControlRotationYaw).GetUnitAxis(EAxis::Y);
 
-		break;
-	}
-	case EViewMode::QuarterView: {
-		DirectionToMove.X = MovementVector.X;
-		DirectionToMove.Y = MovementVector.Y;
-
-		break;
-	}
-	case EViewMode::None:
-	case EViewMode::End:
-	default:
-		AddMovementInput(GetActorForwardVector(), MovementVector.X);
-		AddMovementInput(GetActorRightVector(), MovementVector.Y);
-		break;
-	}
+	AddMovementInput(ForwardVector, MovementVector.X);
+	AddMovementInput(RightVector, MovementVector.Y);
 
 }
 
@@ -128,100 +83,8 @@ void ASXPlayerCharacter::InputLook(const FInputActionValue& InValue)
 {
 	FVector2D LookVector = InValue.Get<FVector2D>();
 
-	switch (CurrentViewMode)
-	{
-	case EViewMode::BackView: {
-		AddControllerYawInput(LookVector.X);
-		AddControllerPitchInput(LookVector.Y);
-		break;
-	}
-	case EViewMode::QuarterView:
-	case EViewMode::None:
-	case EViewMode::End:
-	default:
-		break;
-	}
-}
-
-void ASXPlayerCharacter::InputChangeView(const FInputActionValue& InValue)
-{
-	switch (CurrentViewMode)
-	{
-	case EViewMode::BackView: {
-		GetController()->SetControlRotation(GetActorRotation());
-		DestArmLength = 800.f;
-		DestArmRotation = FRotator(-45.f, 0.f, 0.f);
-		SetViewMode(EViewMode::QuarterView);
-
-		break;
-	}
-	case EViewMode::QuarterView: {
-		GetController()->SetControlRotation(SpringArmComponent->GetRelativeRotation());
-		DestArmLength = 400.f;
-		DestArmRotation = FRotator::ZeroRotator;
-		SetViewMode(EViewMode::BackView);
-		
-		break;
-	}
-	case EViewMode::None:
-	case EViewMode::End:
-	default:
-		break;
-	}
-}
-
-void ASXPlayerCharacter::SetViewMode(EViewMode InViewMode)
-{
-	if (CurrentViewMode == InViewMode)
-	{
-		return;
-	}
-
-	CurrentViewMode = InViewMode;
-
-	switch (CurrentViewMode)
-	{
-	case EViewMode::BackView: {
-		bUseControllerRotationPitch = false;
-		bUseControllerRotationRoll = false;
-
-		SpringArmComponent->bUsePawnControlRotation = true;
-
-		SpringArmComponent->bInheritPitch = true;
-		SpringArmComponent->bInheritYaw = true;
-		SpringArmComponent->bInheritRoll = false;
-
-		SpringArmComponent->bDoCollisionTest = true;
-		
-		GetCharacterMovement()->RotationRate = FRotator(0.f, 360.f, 0.f);
-		GetCharacterMovement()->bOrientRotationToMovement = true;
-		GetCharacterMovement()->bUseControllerDesiredRotation = false;
-
-		break;
-	}
-	case EViewMode::QuarterView: {
-		bUseControllerRotationPitch = false;
-		bUseControllerRotationYaw = false;
-		bUseControllerRotationRoll = false;
-
-		SpringArmComponent->bUsePawnControlRotation = false;
-
-		SpringArmComponent->bInheritPitch = false;
-		SpringArmComponent->bInheritYaw = false;
-		SpringArmComponent->bInheritRoll = false;
-
-		SpringArmComponent->bDoCollisionTest = false;
-
-		GetCharacterMovement()->RotationRate = FRotator(0.f, 360.f, 0.f);
-		GetCharacterMovement()->bOrientRotationToMovement = false;
-		GetCharacterMovement()->bUseControllerDesiredRotation = true;
-
-		break;
-	}
-	case EViewMode::None:
-	case EViewMode::End:
-	default:
-		break;
-	}
+	AddControllerYawInput(LookVector.X);
+	AddControllerPitchInput(LookVector.Y);
 
 }
+
