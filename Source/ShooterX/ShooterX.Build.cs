@@ -16,7 +16,7 @@ public class ShooterX : ModuleRules
             "Json", "JsonUtilities",
 
 			// AI
-			"AIModule",
+			"AIModule", "NavigationSystem", "GameplayTasks",
 
         });
 
