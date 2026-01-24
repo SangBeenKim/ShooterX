@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 using UnrealBuildTool;
 
@@ -14,6 +14,10 @@ public class ShooterX : ModuleRules
 
 			// Json
             "Json", "JsonUtilities",
+
+			// AI
+			"AIModule",
+
         });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });

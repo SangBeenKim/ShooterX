@@ -3,6 +3,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Animation/SXAnimInstance.h"
 #include "ShooterX.h"
+#include "Engine/EngineTypes.h"
+#include "Engine/DamageEvents.h"
 #include "Kismet/KismetSystemLibrary.h"
 
 int32 ASXCharacterBase::ShowAttackMeleeDebug = 0;
@@ -34,11 +36,19 @@ ASXCharacterBase::ASXCharacterBase()
 	GetCharacterMovement()->AirControl = 0.35f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 
+	bIsDead = false;
+
 }
 
 void ASXCharacterBase::BeginPlay()
 {
 	Super::BeginPlay();
+
+	USXAnimInstance* AnimInstance = Cast<USXAnimInstance>(GetMesh()->GetAnimInstance());
+	if (IsValid(AnimInstance))
+	{
+		AnimInstance->OnPostDead.AddDynamic(this, &ThisClass::HandleOnPostCharacterDead);
+	}
 
 }
 
@@ -65,6 +75,9 @@ void ASXCharacterBase::HandleOnCheckHit()
 			{
 				if (IsValid(HitResult.GetActor()) == true)
 				{
+					FDamageEvent DamageEvent;
+					HitResult.GetActor()->TakeDamage(10.f, DamageEvent, GetController(), this);
+
 					if (1 == ShowAttackMeleeDebug)
 					{
 						UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("Hit Actor Name: %s"), *HitResult.GetActor()->GetName()));
@@ -149,5 +162,36 @@ void ASXCharacterBase::EndAttack(UAnimMontage* InMontage, bool bInterruped)
 		OnMeleeAttackMontageEndedDelegate.Unbind();
 	}
 
+}
+
+float ASXCharacterBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	float FinalDamageAmount = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+
+	CurrentHP = FMath::Clamp(CurrentHP - FinalDamageAmount, 0.f, MaxHP);
+
+	if (CurrentHP < KINDA_SMALL_NUMBER)
+	{
+		bIsDead = true;
+		CurrentHP = 0.f;
+		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_None);
+	}
+
+	if (1 == ShowAttackMeleeDebug)
+	{
+		UKismetSystemLibrary::PrintString(
+			this,
+			FString::Printf(TEXT("%s [%.1f / %.1f]"), *GetName(), CurrentHP, MaxHP)
+		);
+	}
+
+	return FinalDamageAmount;
+
+}
+
+void ASXCharacterBase::HandleOnPostCharacterDead()
+{
+	SetLifeSpan(0.1f);
 }
 
