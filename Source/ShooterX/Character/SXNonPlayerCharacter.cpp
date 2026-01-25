@@ -2,14 +2,30 @@
 #include "Controller/SXAIController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Animation/SXAnimInstance.h"
+#include "Component/SXStatusComponent.h"
+#include "UI/UW_HPText.h"
+#include "Component/SXHPTextWidgetComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMathLibrary.h"
+#include "Character/SXPlayerCharacter.h"
+#include "Game/SXPlayerState.h"
 
 ASXNonPlayerCharacter::ASXNonPlayerCharacter()
 	: bIsNowAttacking(false)
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.1f;
 
 	AIControllerClass = ASXAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+
+	HPTextWidgetComponent = CreateDefaultSubobject<USXHPTextWidgetComponent>(TEXT("WidgetComponent"));
+	HPTextWidgetComponent->SetupAttachment(GetRootComponent());
+	HPTextWidgetComponent->SetRelativeLocation(FVector(0.f, 0.f, 100.f));
+
+	HPTextWidgetComponent->SetWidgetSpace(EWidgetSpace::World);
+	HPTextWidgetComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 }
 
 void ASXNonPlayerCharacter::BeginPlay()
@@ -28,6 +44,30 @@ void ASXNonPlayerCharacter::BeginPlay()
 
 	}
 
+}
+
+void ASXNonPlayerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (IsValid(HPTextWidgetComponent) == true)
+	{
+		FVector WidgetComponentLocation = HPTextWidgetComponent->GetComponentLocation();
+		FVector LocalPlayerCameraLocation = UGameplayStatics::GetPlayerCameraManager(this, 0)->GetCameraLocation();
+		HPTextWidgetComponent->SetWorldRotation(UKismetMathLibrary::FindLookAtRotation(WidgetComponentLocation, LocalPlayerCameraLocation));
+
+	}
+
+}
+
+void ASXNonPlayerCharacter::SetHPTextWidget(UUW_HPText* InHPTextWidget)
+{
+	if (IsValid(InHPTextWidget) == true)
+	{
+		InHPTextWidget->InitializeHPTextWidget(StatusComponent);
+		StatusComponent->OnCurrentHPChanged.AddUObject(InHPTextWidget, &UUW_HPText::OnCurrentHPChange);
+		StatusComponent->OnMaxHPChanged.AddUObject(InHPTextWidget, &UUW_HPText::OnMaxHPChange);
+	}
 }
 
 void ASXNonPlayerCharacter::BeginAttack()
@@ -68,13 +108,25 @@ float ASXNonPlayerCharacter::TakeDamage(float DamageAmount, FDamageEvent const& 
 {
 	float FinalDamageAmount = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
-	if (CurrentHP < KINDA_SMALL_NUMBER)
+	//if (CurrentHP < KINDA_SMALL_NUMBER)
+	if (StatusComponent->IsDead() == true)
 	{
 		ASXAIController* AIController = Cast<ASXAIController>(GetController());
 		if (IsValid(AIController))
 		{
 			AIController->EndAI();
 		}
+
+		ASXPlayerCharacter* DamageCauserCharacter = Cast<ASXPlayerCharacter>(DamageCauser);
+		if (IsValid(DamageCauserCharacter))
+		{
+			ASXPlayerState* SXPlayerState = Cast<ASXPlayerState>(DamageCauserCharacter->GetPlayerState());
+			if (IsValid(SXPlayerState))
+			{
+				SXPlayerState->AddCurrentKillCount(1);
+			}
+		}
+
 	}
 
 	return FinalDamageAmount;

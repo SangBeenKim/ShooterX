@@ -18,9 +18,15 @@ public class ShooterX : ModuleRules
 			// AI
 			"AIModule", "NavigationSystem", "GameplayTasks",
 
+			// UI
+			"UMG",
+
         });
 
-		PrivateDependencyModuleNames.AddRange(new string[] {  });
+		PrivateDependencyModuleNames.AddRange(new string[] 
+		{
+			"ShooterXPlayGround",
+		});
 
 		PublicIncludePaths.AddRange(new string[] { "ShooterX" });
 

@@ -5,13 +5,24 @@
 #include "ShooterX.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/DamageEvents.h"
+#include "Component/SXStatusComponent.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Item/SXWeapon.h"
 
 int32 ASXCharacterBase::ShowAttackMeleeDebug = 0;
 
 FAutoConsoleVariableRef CVarShowAttackMeleeDebug(
 	TEXT("SX.ShowAttackMeleeDebug"),
 	ASXCharacterBase::ShowAttackMeleeDebug,
+	TEXT(""),
+	ECVF_Cheat
+);
+
+int32 ASXCharacterBase::ShowAttackRangedDebug = 0;
+
+FAutoConsoleVariableRef CVarShowAttackRangedDebug(
+	TEXT("SX.ShowAttackRangedDebug"),
+	ASXCharacterBase::ShowAttackRangedDebug,
 	TEXT(""),
 	ECVF_Cheat
 );
@@ -36,8 +47,7 @@ ASXCharacterBase::ASXCharacterBase()
 	GetCharacterMovement()->AirControl = 0.35f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 
-	bIsDead = false;
-
+	StatusComponent = CreateDefaultSubobject<USXStatusComponent>(TEXT("StatusComponent"));
 }
 
 void ASXCharacterBase::BeginPlay()
@@ -50,6 +60,25 @@ void ASXCharacterBase::BeginPlay()
 		AnimInstance->OnPostDead.AddDynamic(this, &ThisClass::HandleOnPostCharacterDead);
 	}
 
+}
+
+void ASXCharacterBase::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (true == bIsNowRagdollBlending)
+	{
+		CurrentRagDollBlendWeight = FMath::FInterpTo(CurrentRagDollBlendWeight, TargetRagDollBlendWeight, DeltaSeconds, 10.f);
+
+		FName PivotBoneName = FName(TEXT("spine_01"));
+		GetMesh()->SetAllBodiesBelowPhysicsBlendWeight(PivotBoneName, CurrentRagDollBlendWeight);
+
+		if (CurrentRagDollBlendWeight - TargetRagDollBlendWeight < KINDA_SMALL_NUMBER)
+		{
+			GetMesh()->SetAllBodiesBelowSimulatePhysics(PivotBoneName, false);
+			bIsNowRagdollBlending = false;
+		}
+	}
 }
 
 void ASXCharacterBase::HandleOnCheckHit()
@@ -131,7 +160,6 @@ void ASXCharacterBase::BeginAttack()
 	USXAnimInstance* AnimInstance = Cast<USXAnimInstance>(GetMesh()->GetAnimInstance());
 	checkf(IsValid(AnimInstance), TEXT("InValid AnimInstance"));
 
-	//GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_None);
 	bIsNowAttacking = true;
 	if (IsValid(AnimInstance) == true && IsValid(AttackMeleeMontage) == true && AnimInstance->Montage_IsPlaying(AttackMeleeMontage) == false)
 	{
@@ -155,7 +183,6 @@ void ASXCharacterBase::EndAttack(UAnimMontage* InMontage, bool bInterruped)
 	CurrentComboCount = 0;
 	bIsAttackKeyPressed = false;
 	bIsNowAttacking = false;
-	//GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_Walking);
 
 	if (OnMeleeAttackMontageEndedDelegate.IsBound() == true)
 	{
@@ -168,21 +195,28 @@ float ASXCharacterBase::TakeDamage(float DamageAmount, FDamageEvent const& Damag
 {
 	float FinalDamageAmount = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
-	CurrentHP = FMath::Clamp(CurrentHP - FinalDamageAmount, 0.f, MaxHP);
+	StatusComponent->ApplyDamage(FinalDamageAmount);
 
-	if (CurrentHP < KINDA_SMALL_NUMBER)
+	if(StatusComponent->IsDead() == true)
 	{
-		bIsDead = true;
-		CurrentHP = 0.f;
 		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_None);
+	}
+	else
+	{
+		FName PivotBoneName = FName(TEXT("spine_01"));
+		GetMesh()->SetAllBodiesBelowSimulatePhysics(PivotBoneName, true);
+		TargetRagDollBlendWeight = 1.f;
+
+		HittedRagdollRestoreTimerDelegate.BindUObject(this, &ThisClass::OnHittedRagdollRestoreTimerElapsed);
+		GetWorld()->GetTimerManager().SetTimer(HittedRagdollRestoreTimer, HittedRagdollRestoreTimerDelegate, 1.f, false);
 	}
 
 	if (1 == ShowAttackMeleeDebug)
 	{
 		UKismetSystemLibrary::PrintString(
 			this,
-			FString::Printf(TEXT("%s [%.1f / %.1f]"), *GetName(), CurrentHP, MaxHP)
+			FString::Printf(TEXT("%s [%.1f / %.1f]"), *GetName(), StatusComponent->GetCurrentHP(), StatusComponent->GetMaxHP())
 		);
 	}
 
@@ -190,8 +224,26 @@ float ASXCharacterBase::TakeDamage(float DamageAmount, FDamageEvent const& Damag
 
 }
 
+UAnimMontage* ASXCharacterBase::GetCurrentWeaponAttackAnimMontage() const
+{
+	if (IsValid(CurrentWeapon) == true)
+	{
+		return CurrentWeapon->GetAttackMontage();
+	}
+	return nullptr;
+}
+
 void ASXCharacterBase::HandleOnPostCharacterDead()
 {
 	SetLifeSpan(0.1f);
+}
+
+void ASXCharacterBase::OnHittedRagdollRestoreTimerElapsed()
+{
+	FName PivotBoneName = FName(TEXT("spine_01"));
+	TargetRagDollBlendWeight = 0.f;
+	CurrentRagDollBlendWeight = 1.f;
+	bIsNowRagdollBlending = true;
+
 }
 

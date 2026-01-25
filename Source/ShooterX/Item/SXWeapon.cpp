@@ -31,6 +31,7 @@ void ASXWeapon::HandleOnPickUp(ASXPlayerCharacter* InPickUpCharacter)
 	//PickupComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SetActorEnableCollision(false);
 	PickupComponent->SetSimulatePhysics(false);
+	InPickUpCharacter->CurrentWeapon = this;
 
 }
 

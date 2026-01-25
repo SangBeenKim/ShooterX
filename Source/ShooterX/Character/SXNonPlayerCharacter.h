@@ -4,6 +4,9 @@
 #include "Character/SXCharacterBase.h"
 #include "SXNonPlayerCharacter.generated.h"
 
+class USXHPTextWidgetComponent;
+class UUW_HPText;
+
 DECLARE_DELEGATE_TwoParams(FOnAttackMontageEnded, UAnimMontage*, bool /*bInterrupted*/)
 
 UCLASS()
@@ -16,6 +19,8 @@ class SHOOTERX_API ASXNonPlayerCharacter : public ASXCharacterBase
 public:
 	ASXNonPlayerCharacter();
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetHPTextWidget(UUW_HPText* InHPTextWidget);
 
 protected:
 	virtual void BeginAttack() override;
@@ -31,6 +36,8 @@ public:
 	bool bIsNowAttacking;
 
 protected:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<USXHPTextWidgetComponent> HPTextWidgetComponent;
 	FOnAttackMontageEnded OnAttackMontageEndedDelegate;
 
 };

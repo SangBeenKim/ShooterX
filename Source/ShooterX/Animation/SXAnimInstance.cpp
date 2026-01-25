@@ -3,6 +3,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Character/SXNonPlayerCharacter.h"
+#include "Component/SXStatusComponent.h"
+#include "Character/SXPlayerCharacter.h"
 
 void USXAnimInstance::NativeInitializeAnimation()
 {
@@ -14,6 +16,7 @@ void USXAnimInstance::NativeInitializeAnimation()
 
 	}
 
+	bIsUnarmed = true;
 }
 
 void USXAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -33,7 +36,18 @@ void USXAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		}
 
 		bIsFalling = OwnerCharacterMovement->IsFalling();
-		bIsDead = OwnerCharacter->IsDead();
+		//bIsDead = OwnerCharacter->IsDead();
+		if (IsValid(OwnerCharacter->GetStatusComponent()) == true)
+		{
+			bIsDead = OwnerCharacter->GetStatusComponent()->IsDead();
+		}
+
+		bIsUnarmed = OwnerCharacter->GetCurrentWeaponAttackAnimMontage() == nullptr ? true : false;
+
+		if (APlayerController* OwnerPlayerController = Cast<APlayerController>(OwnerCharacter->GetController()))
+		{
+			NormalizedCurrentPitch = UKismetMathLibrary::NormalizeAxis(OwnerPlayerController->GetControlRotation().Pitch);
+		}
 	}
 }
 

@@ -5,6 +5,8 @@
 #include "SXCharacterBase.generated.h"
 
 class UAnimMontage;
+class USXStatusComponent;
+class ASXWeapon;
 
 UCLASS()
 class SHOOTERX_API ASXCharacterBase : public ACharacter
@@ -18,6 +20,7 @@ public:
 	
 protected:
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 #pragma endregion
 
@@ -37,9 +40,13 @@ public:
 		class AController* EventInstigator, 
 		AActor* DamageCauser
 	) override;
+	UAnimMontage* GetCurrentWeaponAttackAnimMontage() const;
 
 public:
 	static int32 ShowAttackMeleeDebug;
+	static int32 ShowAttackRangedDebug;
+	UPROPERTY()
+	TObjectPtr<ASXWeapon> CurrentWeapon;
 
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -60,23 +67,30 @@ protected:
 #pragma region HP
 
 public:
-	float GetMaxHP() const { return MaxHP; }
-	float GetCurrentHP() const { return CurrentHP; }
-	void SetMaxHP(float InMaxHP) { MaxHP = InMaxHP; }
-	void SetCurrentHP(float InCurrentHP) { CurrentHP = InCurrentHP; }
-	bool IsDead() const { return bIsDead; }
+	USXStatusComponent* GetStatusComponent() const { return StatusComponent; }
 
 protected:
 	UFUNCTION()
 	virtual void HandleOnPostCharacterDead();
 
 protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	float MaxHP = 100.f;
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	float CurrentHP = 100.f;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	uint8 bIsDead : 1;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, meta = (AllowPrivateAccess))
+	TObjectPtr<USXStatusComponent> StatusComponent;
+
+#pragma endregion
+
+#pragma region Ragdoll
+
+private:
+	UFUNCTION()
+	void OnHittedRagdollRestoreTimerElapsed();
+
+protected:
+	FTimerHandle HittedRagdollRestoreTimer;
+	FTimerDelegate HittedRagdollRestoreTimerDelegate;
+	float TargetRagDollBlendWeight = 0.f;
+	float CurrentRagDollBlendWeight = 0.f;
+	bool bIsNowRagdollBlending = false;
 
 #pragma endregion
 
